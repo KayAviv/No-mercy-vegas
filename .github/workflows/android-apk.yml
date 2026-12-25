@@ -28,7 +28,7 @@ jobs:
           curl -fLsS --retry 3 "$url/Godot_v4.4.1-stable_export_templates.tpz" -o /tmp/t.zip
           dest="$HOME/.local/share/godot/export_templates/4.4.1.stable"
           mkdir -p "$dest" "$HOME/.config/godot" "$HOME/.android"
-          unzip -qj /tmp/t.zip 'templates/android*.apk' -d "$dest"
+          unzip -qj /tmp/t.zip 'templates/android*' -d "$dest"
           keytool -genkeypair -keystore "$HOME/.android/vegas-debug.keystore" -alias androiddebugkey -storepass android -keypass android -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -validity 10000
           cat > "$HOME/.config/godot/editor_settings-4.4.tres" <<SET
           [gd_resource type="EditorSettings" format=3]
@@ -37,13 +37,15 @@ jobs:
           export/android/java_sdk_path = "$JAVA_HOME"
           export/android/debug_keystore = "$HOME/.android/vegas-debug.keystore"
           SET
+          cp "$HOME/.config/godot/editor_settings-4.4.tres" "$HOME/.config/godot/editor_settings-4.tres"
+          ls -lh "$dest"
       - name: Export and verify
         working-directory: native
         run: |
           /tmp/godot --headless --import
           /tmp/godot --headless --quit-after 5 2>&1 | tee /tmp/test.log
           if grep -q 'SCRIPT ERROR' /tmp/test.log; then exit 1; fi
-          /tmp/godot --headless --export-debug Android "$RUNNER_TEMP/No-Mercy-Vegas.apk"
+          /tmp/godot --headless --verbose --export-debug Android "$RUNNER_TEMP/No-Mercy-Vegas.apk"
           "$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)" verify "$RUNNER_TEMP/No-Mercy-Vegas.apk"
       - uses: actions/upload-artifact@v4
         with:
