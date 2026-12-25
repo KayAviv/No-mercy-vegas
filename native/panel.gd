@@ -13,15 +13,32 @@ func button(x,y,w,h,key,title,hot=false):
  draw_rect(box,mint if on else ink)
  draw_rect(box,mint if on else Color("89adbd99"),false,2)
  draw_string(ThemeDB.fallback_font,Vector2(x,y+h*.5+8),title,HORIZONTAL_ALIGNMENT_CENTER,w,23,Color.BLACK if on else Color.WHITE)
+const PEDALS=["up","down","left","right","drift"]
+func reset_input():
+ fingers.clear()
+ game.controls.clear()
+func release_finger(id):
+ if fingers.has(id):
+  var key=fingers[id]
+  fingers.erase(id)
+  if not fingers.values().has(key):game.controls.erase(key)
+func slide(id,pos):
+ release_finger(id)
+ fingers[id]=""
+ for key in PEDALS:
+  if zones.has(key) and zones[key].has_point(pos):
+   fingers[id]=key
+   game.controls[key]=true
+   return
 func _input(e):
  if game==null:return
+ if e is InputEventScreenDrag:
+  if fingers.has(e.index):slide(e.index,e.position)
+  return
  if e is InputEventScreenTouch or (e is InputEventMouseButton and e.device!=-1):
   var id=e.index if e is InputEventScreenTouch else -2
-  if not e.pressed:
-   if fingers.has(id):
-    game.controls.erase(fingers[id])
-    fingers.erase(id)
-   return
+  release_finger(id)
+  if not e.pressed or (e is InputEventScreenTouch and e.canceled):return
   for key in zones:
    if zones[key].has_point(e.position):
     match key:
@@ -94,3 +111,4 @@ func _draw():
  button(w-186,h-181,140,142,"up","GAS",true)
  button(w-339,h-154,140,115,"down","BRAKE")
  button(w-336,h-250,135,81,"drift","DRIFT")
+

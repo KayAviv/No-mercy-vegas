@@ -102,7 +102,7 @@ func _ready():
  menu()
 func menu():
  garage=true
- controls.clear()
+ canvas.reset_input()
  timer=0
  gate.hide()
  model=preload("res://drive.gd").new(choice)
@@ -113,6 +113,7 @@ func start(race):
  cp=0
  timer=110. if race else 0.
  gate.visible=race
+ gate.position=Vector3(checkpoints[0].x,0,checkpoints[0].y)
 func _physics_process(dt):
  if garage:return
  var k=controls.duplicate()
@@ -179,5 +180,6 @@ func _process(dt):
  cam.look_at(aim)
  canvas.queue_redraw()
 func _notification(what):
- if what==NOTIFICATION_APPLICATION_PAUSED and not garage:
-  controls.clear()
+ if what in [NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_APPLICATION_FOCUS_OUT] and not garage:
+  canvas.reset_input()
+

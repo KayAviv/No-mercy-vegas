@@ -1,0 +1,48 @@
+workflows:
+  vegas-ios:
+    name: Vegas iOS TestFlight
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    integrations:
+      app_store_connect: VegasASC
+    environment:
+      groups:
+        - vegas_ios
+      xcode: latest
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.kayaviv.nmvegas
+    scripts:
+      - name: Install matching Godot editor and iOS template
+        script: |
+          set -euo pipefail
+          cd "$CM_BUILD_DIR"
+          url=https://github.com/godotengine/godot/releases/download/4.4.1-stable
+          curl -fsSL --retry 3 "$url/Godot_v4.4.1-stable_macos.universal.zip" -o editor.zip
+          ditto -x -k editor.zip .
+          curl -fsSL --retry 3 "$url/Godot_v4.4.1-stable_export_templates.tpz" -o templates.zip
+          dest="$HOME/Library/Application Support/Godot/export_templates/4.4.1.stable"
+          mkdir -p "$dest" ios
+          unzip -oj templates.zip templates/ios.zip -d "$dest"
+      - name: Export Xcode project
+        script: |
+          set -euo pipefail
+          cd "$CM_BUILD_DIR/native"
+          [[ "$APPLE_TEAM_ID" =~ ^[A-Z0-9]{10}$ ]]
+          sed -i '' -e "s/TEAM_PLACEHOLDER/$APPLE_TEAM_ID/" -e "s/^application\/version=.*/application\/version=\"$BUILD_NUMBER\"/" export_presets.cfg
+          godot="$CM_BUILD_DIR/Godot.app/Contents/MacOS/Godot"
+          "$godot" --headless --import
+          "$godot" --headless --export-release iOS "$CM_BUILD_DIR/ios/Vegas.ipa"
+          test -d ../ios/Vegas.xcodeproj
+      - name: Sign and archive
+        script: |
+          set -euo pipefail
+          cd "$CM_BUILD_DIR"
+          xcode-project use-profiles
+          xcode-project build-ipa --project ios/Vegas.xcodeproj --scheme Vegas
+    artifacts:
+      - build/ios/ipa/*.ipa
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true
