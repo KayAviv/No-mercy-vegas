@@ -1,0 +1,15 @@
+{
+  "name": "no-mercy-vegas",
+  "version": "0.1.0",
+  "private": true,
+  "description": "NO MERCY: VEGAS mobile game prototype",
+  "scripts": {
+    "build": "node -e \"require('fs').mkdirSync('www',{recursive:true});require('fs').copyFileSync('index.html','www/index.html')\""
+  },
+  "dependencies": {
+    "@capacitor/core": "^8.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.0.0"
+  }
+}
