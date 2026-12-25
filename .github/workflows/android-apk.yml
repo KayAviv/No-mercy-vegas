@@ -1,44 +1,52 @@
-name: Build Android APK
-
+name: Native Vegas APK
 on:
   workflow_dispatch:
   push:
-    branches: [ main ]
-    paths:
-      - 'index.html'
-      - 'package.json'
-      - 'capacitor.config.json'
-      - '.github/workflows/android-apk.yml'
-
+    branches: [main]
+    paths: ['native/**','.github/workflows/android-apk.yml']
+permissions:
+  contents: read
 jobs:
-  build:
+  apk:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-      - name: Set up Node
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
         with:
-          node-version: 22
-      - name: Install dependencies
-        run: |
-          npm install
-          npm install @capacitor/android@^8.0.0
-      - name: Prepare web assets
-        run: npm run build
-      - name: Add Android platform
-        run: npx cap add android
-      - name: Sync Android project
-        run: npx cap sync android
-      - name: Build debug APK
-        working-directory: android
-        run: |
-          chmod +x gradlew
-          ./gradlew assembleDebug
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
+          persist-credentials: false
+      - uses: actions/setup-java@v4
         with:
-          name: no-mercy-vegas-android-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          distribution: temurin
+          java-version: '17'
+      - name: Prepare Godot and Android templates
+        run: |
+          set -eu
+          url=https://github.com/godotengine/godot/releases/download/4.4.1-stable
+          curl -fLsS --retry 3 "$url/Godot_v4.4.1-stable_linux.x86_64.zip" -o /tmp/g.zip
+          unzip -q /tmp/g.zip -d /tmp
+          mv /tmp/Godot_v4.4.1-stable_linux.x86_64 /tmp/godot
+          curl -fLsS --retry 3 "$url/Godot_v4.4.1-stable_export_templates.tpz" -o /tmp/t.zip
+          dest="$HOME/.local/share/godot/export_templates/4.4.1.stable"
+          mkdir -p "$dest" "$HOME/.config/godot" "$HOME/.android"
+          unzip -qj /tmp/t.zip 'templates/android*.apk' -d "$dest"
+          keytool -genkeypair -keystore "$HOME/.android/vegas-debug.keystore" -alias androiddebugkey -storepass android -keypass android -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -validity 10000
+          cat > "$HOME/.config/godot/editor_settings-4.4.tres" <<SET
+          [gd_resource type="EditorSettings" format=3]
+          [resource]
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/debug_keystore = "$HOME/.android/vegas-debug.keystore"
+          SET
+      - name: Export and verify
+        working-directory: native
+        run: |
+          /tmp/godot --headless --import
+          /tmp/godot --headless --quit-after 5 2>&1 | tee /tmp/test.log
+          if grep -q 'SCRIPT ERROR' /tmp/test.log; then exit 1; fi
+          /tmp/godot --headless --export-debug Android "$RUNNER_TEMP/No-Mercy-Vegas.apk"
+          "$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)" verify "$RUNNER_TEMP/No-Mercy-Vegas.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: No-Mercy-Vegas-Android
+          path: ${{ runner.temp }}/No-Mercy-Vegas.apk
           if-no-files-found: error
-          retention-days: 14
