@@ -310,6 +310,15 @@ func interact():
    hero.position=RING-Vector3.RIGHT*2
  notice=""
 func walk(dt,k):
+ if room==0:
+  for t in model.traffic:
+   var lane="x" if t.axis else "z"
+   var speed=t.dir*t.v*(1 if t.axis else -1)
+   var point=Vector3(t.x,0,t.z)
+   var ahead=Vector3(sign(speed),0,0) if t.axis else Vector3(0,0,sign(speed))
+   var probe=point+ahead*3.
+   if probe.distance_to(hero.position)<2.5 or probe.distance_to(car_pos())<4.:continue
+   t[lane]=wrapf(t[lane]+speed*dt,-310.,310.)
  if freeze>0:
   freeze-=dt
   return
