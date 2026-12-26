@@ -13,3 +13,7 @@
 [submodule "third_party/recastnavigation"]
 	path = third_party/recastnavigation
 	url = https://github.com/recastnavigation/recastnavigation.git
+
+[submodule "tools/gamedev"]
+	path = tools/gamedev
+	url = https://github.com/gamedev-skills/awesome-gamedev-agent-skills.git

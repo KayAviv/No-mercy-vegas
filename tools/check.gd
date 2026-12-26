@@ -1,0 +1,31 @@
+extends SceneTree
+func _initialize():
+ call_deferred("run")
+func run():
+ var g=load("res://main.tscn").instantiate()
+ root.add_child(g)
+ await process_frame
+ g.start(false)
+ g.interact()
+ assert(g.foot)
+ g.interact()
+ assert(not g.foot)
+ g.interact()
+ for i in 100:g.walk(.01,{"up":true})
+ assert(g.action_text()=="STREET FIGHT")
+ g.interact()
+ assert(g.in_fight)
+ for i in 380:g.walk(.01,{"kick":true})
+ assert(g.wins==1)
+ for side in [1,-1]:
+  g.hero.position=Vector3(12*side,0,36)
+  g.interact()
+  assert(g.room>0)
+  g.walk(.01,{})
+  g._process(.01)
+  g.interact()
+  assert(g.room==0)
+ g.start(true)
+ assert(g.timer>0 and not g.foot and g.action_text()=="")
+ print("STREET_PASS")
+ quit()

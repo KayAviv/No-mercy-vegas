@@ -82,7 +82,10 @@ func _ready():
  sun.rotation_degrees=Vector3(-52,-32,0)
  sun.light_color=Color("ffd2ab")
  sun.light_energy=1.55
+ sun.shadow_enabled=true
+ sun.directional_shadow_max_distance=32
  add_child(sun)
+ populate()
  add_child(motor)
  add_child(gate)
  for i in 24:
@@ -102,6 +105,7 @@ func _ready():
  menu()
 func menu():
  garage=true
+ reset_street()
  canvas.reset_input()
  timer=0
  gate.hide()
@@ -120,6 +124,9 @@ func _physics_process(dt):
  for key in ["up","down","left","right"]:
   if Input.is_action_pressed("ui_"+key):k[key]=true
  if Input.is_key_pressed(KEY_SPACE):k.drift=true
+ if foot:
+  walk(dt,k)
+  return
  model.step(dt,k)
  if timer>0:
   timer-=dt
@@ -176,6 +183,15 @@ func _process(dt):
    if abs(wrapf(q.x,-50.,50.))>12 and abs(wrapf(q.z,-50.,50.))>12:
     eye=p.lerp(eye,(i-1)/12.)+Vector3.UP*.8
     break
+ if foot:
+  trauma=maxf(0,trauma-dt*2.4)
+  aim=hero.position+Vector3.UP*1.16
+  eye=aim+Vector3(.48,1.27,4.2)
+  if in_fight:
+   aim=(hero.position+rival.position)*.5+Vector3.UP*1.05
+   eye=aim+Vector3(0,.71,3.55+hero.position.distance_to(rival.position)*.42)
+  eye+=Vector3(sin(clock*130),cos(clock*94),0)*trauma*trauma*.19
+  cam.fov=51.
  cam.position=eye
  cam.look_at(aim)
  canvas.queue_redraw()
@@ -183,3 +199,176 @@ func _notification(what):
  if what in [NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_APPLICATION_FOCUS_OUT] and not garage:
   canvas.reset_input()
 
+
+const Human=preload("res://human.gd")
+const RING=Vector3(7,0,40)
+var hero=Human.new()
+var rival=Human.new()
+var crowd=preload("res://crowd.gd").new()
+var dancers=[]
+var foot=false
+var room=0
+var notice=""
+var wins=0
+var hp=100
+var enemy_hp=100
+var in_fight=false
+var cooldown=0.
+var strike=0.
+var heavy=false
+var next_hit=1.
+var trauma=0.
+var freeze=0.
+var rest=0.
+var door=Vector3.ZERO
+func populate():
+ add_child(preload("res://venues.gd").new())
+ add_child(preload("res://arches.gd").new())
+ add_child(crowd)
+ rival.style=1
+ add_child(hero)
+ add_child(rival)
+ for i in 12:
+  var n=Human.new()
+  n.style=2+i%7
+  add_child(n)
+  n.position=Vector3((1 if i%2 else -1)*(1.6+i%3),200,4-floor(i/2.)*1.75)
+  n.rotation.y=i*2.4
+  dancers.append(n)
+ for i in 4:
+  var light=OmniLight3D.new()
+  light.position=[Vector3(10,3,37),Vector3(-10,3,37),Vector3(0,204,0),Vector3(50,204,0)][i]
+  light.light_color=Color(["ff327a","ffb052","956bff","ffb66b"][i])
+  light.omni_range=10.
+  light.light_energy=4.
+  add_child(light)
+func reset_street():
+ foot=false
+ hero.hide()
+ room=0
+ notice=""
+ in_fight=false
+ rival.position=RING
+ rival.rotation=Vector3(0,PI,0)
+ rival.show()
+ hp=100
+ enemy_hp=100
+ rest=0.
+ cooldown=0.
+ strike=0.
+ freeze=0.
+ trauma=0.
+ view=0
+func car_pos():
+ return Vector3(model.x,0,model.z)
+func action_text():
+ if garage or timer>0:return ""
+ if not foot:return "EXIT CAR" if Vector2(model.vx,model.vz).length()<1. else ""
+ if room:return "BACK TO STREET"
+ if in_fight:return "LEAVE FIGHT"
+ var p=hero.position
+ if p.distance_to(Vector3(12,0,36))<2.6:return "ENTER CLUB"
+ if p.distance_to(Vector3(-12,0,36))<2.6:return "ENTER CASINO"
+ if p.distance_to(RING)<3.4 and rest<=0:return "STREET FIGHT"
+ if p.distance_to(car_pos())<3.3:return "DRIVE"
+ return ""
+func interact():
+ match action_text():
+  "EXIT CAR":
+   model.speed=0.
+   model.vx=0.
+   model.vz=0.
+   model.yaw=0.
+   foot=true
+   view=0
+   hero.show()
+   hero.position=car_pos()+Vector3(cos(model.a),0,sin(model.a))*2.
+   hero.rotation.y=-model.a
+  "DRIVE":
+   hero.hide()
+   foot=false
+  "ENTER CLUB","ENTER CASINO":
+   door=hero.position
+   room=1 if door.x>0 else 2
+   hero.position=Vector3(50*(room-1),200,6)
+   hero.rotation.y=0
+  "BACK TO STREET":
+   room=0
+   hero.position=door
+  "STREET FIGHT":
+   in_fight=true
+   hp=100
+   enemy_hp=100
+   next_hit=1.15
+   hero.position=RING-Vector3.RIGHT*.72
+   rival.position=RING+Vector3.RIGHT*.72
+   rival.rotation.y=PI/2
+   hero.rotation.y=-PI/2
+  "LEAVE FIGHT":
+   in_fight=false
+   rival.position=RING
+   hero.position=RING-Vector3.RIGHT*2
+ notice=""
+func walk(dt,k):
+ if freeze>0:
+  freeze-=dt
+  return
+ rest=maxf(0,rest-dt)
+ if rest<=0 and not in_fight:
+  rival.rotation.z=0
+  rival.position=RING
+  notice=""
+ var v=Vector3(int(k.has("right"))-int(k.has("left")),0,int(k.has("down"))-int(k.has("up"))).normalized()
+ var guard=k.has("block")
+ var p=hero.position+v*dt*(1.8 if guard else 4.5)
+ if room:
+  p.x=clampf(p.x,50*(room-1)-7,50*(room-1)+7)
+  p.z=clampf(p.z,-6,7)
+ elif in_fight:
+  p=RING+(p-RING).limit_length(3.)
+  if p.distance_to(rival.position)<.85:p=hero.position
+ elif abs(p.x)>311 or abs(p.z)>311 or min(abs(wrapf(p.x,-50.,50.)),abs(wrapf(p.z,-50.,50.)))>13.3:p=hero.position
+ elif p.distance_to(car_pos())<1.45:p=hero.position
+ hero.position=p
+ if v.length()>0:hero.rotation.y=lerp_angle(hero.rotation.y,atan2(-v.x,-v.z),minf(1.,dt*15))
+ cooldown-=dt
+ strike=maxf(0.,strike-dt)
+ if cooldown<=0 and not guard and (k.has("kick") or k.has("punch")):
+  heavy=k.has("kick")
+  cooldown=.78 if heavy else .41
+  strike=.38 if heavy else .24
+ var amount=sin(PI*strike/(.38 if heavy else .24))
+ hero.pose(clock,v.length()>0,0. if heavy else amount,guard,room==1 and v==Vector3.ZERO and strike==0)
+ if heavy:hero.kick(amount)
+ if room==1:
+  for i in dancers.size():dancers[i].pose(clock+i,false,0,false,true)
+ if not in_fight:return
+ var dist=p.distance_to(rival.position)
+ hero.look_at(rival.position)
+ rival.look_at(p)
+ if dist>1.22:rival.position=rival.position.move_toward(p,dt*1.8)
+ next_hit-=dt
+ rival.pose(clock,dist>1.22,clampf(1.-absf(next_hit)*6.,0,1),next_hit<.48,false)
+ notice="BLOCK!" if next_hit<.4 else ""
+ var peak=.19 if heavy else .12
+ if strike<=peak and strike+dt>peak and dist<(1.95 if heavy else 1.55):
+  enemy_hp-=26 if heavy else 13
+  trauma=.48 if heavy else .24
+  freeze=.058 if heavy else .027
+  rival.position+=(rival.position-p).normalized()*(.45 if heavy else .18)
+ if next_hit<=0 and enemy_hp>0:
+  if dist<1.62:
+   hp-=2 if guard else 21
+   trauma=.1 if guard else .62
+  next_hit=maxf(.78,1.32-wins*.06)
+ if hp<=0 or enemy_hp<=0:
+  in_fight=false
+  rest=3.
+  if enemy_hp<=0:
+   wins+=1
+   notice="KNOCKOUT   +1 WIN"
+   rival.rotation.z=PI*.49
+  else:
+   notice="DEFEAT   /   TRY AGAIN"
+   hp=100
+   hero.position=RING-Vector3.RIGHT*2

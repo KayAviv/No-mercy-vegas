@@ -2,7 +2,7 @@ name: Native Vegas APK
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, vegas-street-3d]
     paths: ['native/**','.github/workflows/android-apk.yml']
 permissions:
   contents: read
@@ -39,12 +39,18 @@ jobs:
           SET
           cp "$HOME/.config/godot/editor_settings-4.4.tres" "$HOME/.config/godot/editor_settings-4.tres"
           ls -lh "$dest"
+      - name: Generate venue meshes
+        run: |
+          npm install --ignore-scripts --no-audit --no-fund --prefix tools three@0.180.0
+          node tools/architecture.mjs
       - name: Export and verify
         working-directory: native
         run: |
           /tmp/godot --headless --import
           /tmp/godot --headless --quit-after 5 2>&1 | tee /tmp/test.log
           if grep -q 'SCRIPT ERROR' /tmp/test.log; then exit 1; fi
+          /tmp/godot --headless --quit-after 30 --script ../tools/check.gd 2>&1 | tee /tmp/street.log
+          grep -q STREET_PASS /tmp/street.log
           /tmp/godot --headless --verbose --export-debug Android "$RUNNER_TEMP/No-Mercy-Vegas.apk"
           "$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)" verify "$RUNNER_TEMP/No-Mercy-Vegas.apk"
       - uses: actions/upload-artifact@v4
@@ -52,3 +58,16 @@ jobs:
           name: No-Mercy-Vegas-Android
           path: ${{ runner.temp }}/No-Mercy-Vegas.apk
           if-no-files-found: error
+
+      - name: Record controlled gameplay
+        working-directory: native
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb ffmpeg
+          mkdir /tmp/frames
+          xvfb-run -a /tmp/godot --audio-driver Dummy --rendering-method gl_compatibility --fixed-fps 15 --resolution 960x540 --script ../tools/replay.gd
+          ffmpeg -loglevel error -framerate 15 -i /tmp/frames/%03d.jpg -pix_fmt yuv420p -crf 17 -movflags +faststart /tmp/Vegas-Street.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Vegas-Street-Replay
+          path: /tmp/Vegas-Street.mp4
